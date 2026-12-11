@@ -1,0 +1,11 @@
+{
+  "command": "confirm_inspection",
+  "expected_generation": 1,
+  "payload": {
+    "segment": "FR-100",
+    "revision": 1,
+    "day": 10,
+    "finding": "stable",
+    "note": "SPLICE-A9 grease pencil mark"
+  }
+}
