@@ -43,6 +43,31 @@ def query_integer(query, field, default=None, optional=False):
     return int(raw)
 
 
+def query_bool(query, field, default=False):
+    raw = query.get(field)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in ("1", "true", "yes", "y", "on"):
+        return True
+    if normalized in ("0", "false", "no", "n", "off"):
+        return False
+    raise BusinessError(f"Invalid {field}")
+
+
+HANDOVER_SHEET_PATHS = {
+    "/v1/handover",
+    "/v1/handover/sheet",
+    "/v1/handover/snapshot",
+    "/v1/handover/difference",
+}
+HANDOVER_RECEIPT_PATHS = {
+    "/v1/handover/receipt",
+    "/v1/handover/completion",
+    "/v1/handover/confirm",
+}
+
+
 def dispatch_get(service, actor, path, query):
     if path == "/v1/profile":
         return service.profile()
@@ -55,6 +80,21 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path in HANDOVER_SHEET_PATHS:
+        return service.handover_sheet(
+            actor,
+            round_id=query.get("round") or query.get("round_id"),
+            pin=query_bool(query, "pin", False),
+        )
+    if path == "/v1/handover/round":
+        return service.handover_round_get(
+            actor, query.get("round_id") or query.get("round"))
+    if path == "/v1/handover/benchmark":
+        return service.handover_benchmark(
+            actor,
+            query_integer(query, "terminals", 4),
+            query_integer(query, "reads", 10),
+        )
     raise Missing("No such endpoint")
 
 
@@ -65,6 +105,12 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path in HANDOVER_RECEIPT_PATHS:
+        return service.handover_receipt(actor, payload, key)
+    if path == "/v1/handover/seed":
+        return service.handover_seed(actor)
+    if path == "/v1/handover/round":
+        return service.handover_round_create(actor, payload)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

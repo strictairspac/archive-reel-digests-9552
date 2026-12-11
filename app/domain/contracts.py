@@ -54,7 +54,12 @@ DEMOS = [({'reel': 'REEL-A9', 'day': 10, 'seconds': 60, 'limit': 2}, 'FR-100'),
  ({'reel': 'REEL-A9', 'day': 10, 'seconds': 30, 'limit': 2}, 'FR-100'),
  ({'reel': 'MISSING', 'day': 10, 'seconds': 60, 'limit': 2}, None)]
 
-COMMANDS = {'confirm_inspection': '登记真实检查结论。', 'reprioritize_segment': '修订待查项的接片风险和期限。'}
+COMMANDS = {'confirm_inspection': '登记真实检查结论。', 'reprioritize_segment': '修订待查项的接片风险和期限。',
+            'handover_sheet': '读取两版完成率精确差值、正负、胜出版本与该版卷号（张数与差值同一快照）。',
+            'handover_receipt': '确认片段完工回执；回执号幂等、重试不重复计数，晚到记录仍归订单原版本。',
+            'handover_round': '创建或钉住交班轮次快照，同一轮两个终端读到完全相同的版本读数。',
+            'handover_benchmark': '四终端各取十次，统计 40 次取单耗时的第 95 百分位。',
+            'handover_story': '按题面时间线自检 2001/2000 对账、一秒翻转与两秒后双取单一致。'}
 
 
 WALKTHROUGH = {'dirty_status': 400, 'dirty_items': 0, 'expected_top': 'FR-101'}

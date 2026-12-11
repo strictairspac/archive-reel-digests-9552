@@ -3,6 +3,7 @@ from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
 from app.errors import BusinessError
+from app.handover import HandoverService, confirm_receipt as handover_confirm_receipt
 from app.jsoncodec import integer, object_value
 import platform
 from app.mutations import operate
@@ -13,6 +14,7 @@ class CatalogService:
     def __init__(self, database):
         self.store = Store(database)
         self.store.initialize()
+        self.handover = HandoverService(self.store)
 
     def seed(self):
         with self.store.transaction(write=True) as db:
@@ -75,6 +77,52 @@ class CatalogService:
         actor.require("feedback")
         with self.store.transaction(write=True) as db:
             return feedback.record(db, actor.name, payload)
+
+    # -- 交班完成率对账 ---------------------------------------------------
+
+    def handover_seed(self, actor=None, **kwargs):
+        if actor is not None:
+            actor.require("edit")
+        return self.handover.seed_scenario(actor=actor.name if actor else "local-operator", **kwargs)
+
+    def handover_sheet(self, actor, round_id=None, pin=False):
+        actor.require("search")
+        return self.handover.sheet(round_id=round_id, pin=pin)
+
+    def handover_round_create(self, actor, payload):
+        actor.require("workflow")
+        body = object_value(payload)
+        return self.handover.create_round(
+            round_id=body.get("round_id") or body.get("round"),
+            label=body.get("label"), actor=actor.name,
+        )
+
+    def handover_round_get(self, actor, round_id):
+        actor.require("search")
+        if not round_id:
+            raise BusinessError("round_id is required")
+        return self.handover.read_round(round_id)
+
+    def handover_receipt(self, actor, payload, key=None):
+        actor.require("workflow")
+        body = object_value(payload)
+        with self.store.transaction(write=True) as db:
+            def apply():
+                result = handover_confirm_receipt(db, body, actor.name)
+                journal.append(db, actor.name, "handover-receipt",
+                               result["sheet"]["state_revision"],
+                               {"receipt_id": result["receipt_id"],
+                                "version": result["version"],
+                                "recorded": result["recorded"],
+                                "deduplicated": result["deduplicated"]})
+                return result
+            if key:
+                return journal.once(db, actor.name, key, "handover-receipt", body, apply)
+            return apply()
+
+    def handover_benchmark(self, actor, terminals=4, reads_per_terminal=10):
+        actor.require("search")
+        return self.handover.benchmark(terminals, reads_per_terminal)
 
     def edit(self, actor, action, body, key):
         actor.require("publish" if action in {"publish", "rollback"} else

@@ -54,6 +54,29 @@ docker compose up --build -d
 默认 Compose 端口为 19903，健康检查为 `/healthz`。本地可运行 `python3 -m app serve --seed`。
 可用接口见 [HTTP 字段](docs/http.md)，同页列出上线与回滚规则。
 
+## 交班完成率对账
+
+原卷保护室交班时，灯箱领班与配片员按两版交接单的完成率决定报哪一版的卷号：上一版 2001 张开出片段的单、这一版 2000 张，各有一张完工。完成率差值用分数精确计算（初始为 `1/2001 - 1/2000 = -1/4002000`，保留负号，误差不超过十亿分之一）；空单不进分母，一张单任一片段完工即整张完成。旧版第二张单的晚到回执确认后，差值翻转为 `1999/4002000`（正），胜出版本变为旧版。
+
+```sh
+# 按题面时间线自检：精确差值/正负、空单分母、4 终端×10 次 p95≤100ms、
+# 相隔一秒取单与回执翻转、重试幂等、确认两秒后两人读到同一反转读数、轮次钉读
+python3 -m app handover-story
+# 快速回归（压缩真实等待）
+python3 -m app handover-story --gap 0.05 --settle 0.05
+
+export CATALOG_DB=data/handover.sqlite3
+python3 -m app handover-seed
+python3 -m app handover-sheet                      # 最新一致性交接单
+python3 -m app handover-sheet --round SHIFT-01 --pin   # 领班钉住本轮读数
+printf '%s' '{"receipt_id":"RCP-OLD-0002-LATE","version":"old","order_id":"OLD-0002"}' \
+  | python3 -m app handover-receipt -
+python3 -m app handover-sheet --round SHIFT-01    # 同轮配片员读到同一张单
+python3 -m app handover-sheet                      # 新快照立即反映晚到回执
+```
+
+HTTP 对应 `GET /v1/handover/sheet`、`POST /v1/handover/receipt`、`POST/GET /v1/handover/round`、`GET /v1/handover/benchmark`，字段与一致性/幂等约定见 [HTTP 字段](docs/http.md#交班完成率对账)。核心实现为 `app/handover.py`（精确比率、同快照交接单、幂等回执、轮次钉读、并发基准）与 `app/handover_story.py`（题面时间线自检），验收测试在 `tests/test_handover.py`。
+
 ## 目录结构
 
 ```text
@@ -71,6 +94,8 @@ app/                  Python 应用入口、命令和 HTTP 服务
   mutations.py        在同一事务内执行领域操作和重新发布
   feedback.py        曝光与反馈登记
   journal.py         幂等回执和审计事件
+  handover.py        交班两版完成率精确对账、同快照交接单、幂等完工回执与轮次钉读
+  handover_story.py  题面一秒/两秒时间线与 4×10 p95 自检
   domain/            本业务查询、写入规则与演示数据
     contracts.py    项目约定、演示数据和可用操作
     engine.py       在线检索、推荐或答案选择

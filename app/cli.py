@@ -33,6 +33,7 @@ def command_handler(args, service, actor):
         tokens = from_environment()
         if args.seed:
             service.seed()
+            service.handover_seed()
         previous_handler = signal.signal(signal.SIGTERM, stop_server)
         with create_server((args.host, args.port), service, tokens) as server:
             print(dump({"status": "listening", "port": server.server_port}), flush=True)
@@ -52,6 +53,33 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "handover-seed":
+        return service.handover_seed(actor)
+    if command == "handover-sheet":
+        return service.handover_sheet(actor, round_id=args.round, pin=args.pin)
+    if command == "handover-receipt":
+        return service.handover_receipt(actor, input_file(args.input), args.key)
+    if command == "handover-round":
+        if args.pin and args.round_id:
+            return service.handover.round_pin(args.round_id, label=args.label, actor=actor.name)
+        return service.handover_round_create(
+            actor, {"round_id": args.round_id, "label": args.label})
+    if command == "handover":
+        if args.action == "seed":
+            return service.handover_seed(actor)
+        if args.action == "sheet":
+            return service.handover_sheet(actor, round_id=args.round or args.round_id,
+                                           pin=args.pin)
+        if args.action == "receipt":
+            if not args.input:
+                raise BusinessError("handover receipt requires a JSON input file or -")
+            return service.handover_receipt(actor, input_file(args.input), args.key)
+        if args.action == "round":
+            if args.pin and (args.round_id or args.round):
+                return service.handover.round_pin(
+                    args.round_id or args.round, label=args.label, actor=actor.name)
+            return service.handover_round_create(
+                actor, {"round_id": args.round_id or args.round, "label": args.label})
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)
@@ -69,6 +97,12 @@ def main(argv=None):
         actor = cli_actor(args.actor, args.role)
         if args.command == "walkthrough":
             result = walkthrough()
+            print(dump(result))
+            return 0 if result["passed"] else 2
+        if args.command == "handover-story" or (
+                args.command == "handover" and args.action == "story"):
+            from app.handover_story import run_story
+            result = run_story(gap_seconds=args.gap, settle_seconds=args.settle)
             print(dump(result))
             return 0 if result["passed"] else 2
         service = CatalogService(args.db)
